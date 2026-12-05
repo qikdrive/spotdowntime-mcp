@@ -22,7 +22,7 @@ The second push is refused if someone changed the public repo since the fetch, s
 ## One-time setup
 
 1. **GitHub:** create the empty public repo `qikdrive/spotdowntime-mcp`, then sync it as above. Under Settings → Environments, add two environments, `npm` and `pypi` (optionally requiring an approval).
-2. **npm:** create the `spotdowntime` organization (free for public packages). Publish 0.1.0 once by hand (`cd mcp-js && npm publish --access public`), because trusted publishing is set up on an existing package. Then on npmjs.com: the package → Settings → Trusted publishing → GitHub Actions, with owner `qikdrive`, repository `spotdowntime-mcp`, workflow `publish.yml`, environment `npm`.
+2. **npm:** create the `spotdowntime` organization (free for public packages). Publish 0.1.0 once by hand (`cd mcp-js && npm publish --access public`), because trusted publishing is set up on an existing package. Then on npmjs.com: the package → Settings → Trusted publishing → GitHub Actions, with owner `qikdrive`, repository `spotdowntime-mcp`, workflow `publish.yml`, environment `npm`. Leave "Allow npm publish" unticked: the workflow only stages releases, and each one needs a maintainer's 2FA approval.
 3. **PyPI:** on pypi.org, Account → Publishing → add a pending publisher for project `spotdowntime-mcp`, owner `qikdrive`, repository `spotdowntime-mcp`, workflow `publish.yml`, environment `pypi`. A pending publisher can make the project, so the first release can come from the workflow.
 
 ## Each release
@@ -32,5 +32,6 @@ The second push is refused if someone changed the public repo since the fetch, s
    - Python: `version` in `mcp-python/pyproject.toml` and `__version__` in `mcp-python/spotdowntime_mcp/__init__.py`
 2. Merge, then sync to the public repo.
 3. Tag the public repo: `js-v0.2.0` or `py-v0.2.0`, and push the tag. The publish workflow checks the tag matches the version, runs the tests, and publishes.
+4. **npm only: approve the staged release.** The trusted publisher may only stage, so nothing reaches npm until a maintainer approves it with 2FA: on npmjs.com (the package's staged versions), or with `npm stage list @spotdowntime/mcp` then `npm stage approve <stage-id>`. PyPI releases go live straight from the workflow.
 
 A version can't be reused on npm or PyPI, even after it's deleted.

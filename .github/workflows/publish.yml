@@ -1,5 +1,6 @@
 # Publishes a package when its version is tagged:
-#   js-v0.1.0  -> @spotdowntime/mcp 0.1.0 on npm
+#   js-v0.1.0  -> @spotdowntime/mcp 0.1.0 staged on npm, live once a
+#                 maintainer approves it with 2FA (npm stage approve)
 #   py-v0.1.0  -> spotdowntime-mcp 0.1.0 on PyPI
 # Both use trusted publishing (OpenID Connect), so no tokens are stored here.
 # See RELEASING.md for the one-time setup on npm and PyPI.
@@ -24,8 +25,8 @@ jobs:
       run:
         working-directory: mcp-js
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -36,8 +37,10 @@ jobs:
           [ "$want" = "$have" ] || { echo "Tag says $want, package.json says $have"; exit 1; }
       - run: npm install --no-audit --no-fund
       - run: npm test
-      - run: npm install -g npm@latest # trusted publishing needs npm 11.5 or later
-      - run: npm publish --access public --provenance
+      - run: npm install -g npm@latest # trusted publishing and staging need a recent npm
+      # Staged, not published: the trusted publisher may only stage, so a
+      # release goes live when a maintainer approves it with 2FA.
+      - run: npm stage publish . --access public --provenance
 
   pypi:
     if: startsWith(github.ref_name, 'py-v')
@@ -50,8 +53,8 @@ jobs:
       run:
         working-directory: mcp-python
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - name: Tag matches pyproject.toml and __version__
