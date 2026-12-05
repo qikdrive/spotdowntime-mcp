@@ -1,0 +1,37 @@
+{
+  "name": "@spotdowntime/mcp",
+  "version": "0.1.0",
+  "description": "Report your MCP server's tool calls to Spot Downtime: per-tool error rates, latency and alerts.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": ["index.js", "index.d.ts", "README.md", "LICENSE"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "peerDependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.31.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["mcp", "model-context-protocol", "monitoring", "observability", "spot-downtime"],
+  "license": "MIT",
+  "author": "Qikdrive Technologies Pvt Ltd",
+  "homepage": "https://spotdowntime.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qikdrive/spotdowntime-mcp.git",
+    "directory": "mcp-js"
+  },
+  "bugs": "https://github.com/qikdrive/spotdowntime-mcp/issues"
+}

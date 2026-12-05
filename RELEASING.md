@@ -1,0 +1,36 @@
+# Releasing
+
+For maintainers. The code lives in the Spot Downtime monorepo under `sdk/`, and the public repo [qikdrive/spotdowntime-mcp](https://github.com/qikdrive/spotdowntime-mcp) gets snapshots of it. The workflows in `.github/` only run there.
+
+## Syncing to the public repo
+
+Each sync is one new commit in the public repo holding the current `sdk/` folder, with a message you write. Nothing from the monorepo's history (its commit messages or other files) goes public. Run these from the monorepo's root, after the changes are on `main`:
+
+```sh
+PUBLIC=https://github.com/qikdrive/spotdowntime-mcp.git
+
+# The first time only: the public repo starts from a single commit.
+git push "$PUBLIC" "$(git commit-tree HEAD:sdk -m 'Initial release')":refs/heads/main
+
+# Every time after: a new commit on top of what's public.
+git fetch "$PUBLIC" main
+git push "$PUBLIC" "$(git commit-tree HEAD:sdk -p FETCH_HEAD -m 'Describe the change for the public log')":refs/heads/main
+```
+
+The second push is refused if someone changed the public repo since the fetch, so nothing there is overwritten. Merge pull requests made in the public repo into `sdk/` by hand first, then sync.
+
+## One-time setup
+
+1. **GitHub:** create the empty public repo `qikdrive/spotdowntime-mcp`, then sync it as above. Under Settings → Environments, add two environments, `npm` and `pypi` (optionally requiring an approval).
+2. **npm:** create the `spotdowntime` organization (free for public packages). Publish 0.1.0 once by hand (`cd mcp-js && npm publish --access public`), because trusted publishing is set up on an existing package. Then on npmjs.com: the package → Settings → Trusted publishing → GitHub Actions, with owner `qikdrive`, repository `spotdowntime-mcp`, workflow `publish.yml`, environment `npm`.
+3. **PyPI:** on pypi.org, Account → Publishing → add a pending publisher for project `spotdowntime-mcp`, owner `qikdrive`, repository `spotdowntime-mcp`, workflow `publish.yml`, environment `pypi`. A pending publisher can make the project, so the first release can come from the workflow.
+
+## Each release
+
+1. Bump the version:
+   - TypeScript: `version` in `mcp-js/package.json`
+   - Python: `version` in `mcp-python/pyproject.toml` and `__version__` in `mcp-python/spotdowntime_mcp/__init__.py`
+2. Merge, then sync to the public repo.
+3. Tag the public repo: `js-v0.2.0` or `py-v0.2.0`, and push the tag. The publish workflow checks the tag matches the version, runs the tests, and publishes.
+
+A version can't be reused on npm or PyPI, even after it's deleted.

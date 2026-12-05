@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spotdowntime-mcp"
+version = "0.1.0"
+description = "Report your MCP server's tool calls to Spot Downtime: per-tool error rates, latency and alerts."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Qikdrive Technologies Pvt Ltd" }]
+keywords = ["mcp", "model-context-protocol", "monitoring", "observability", "spot-downtime"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+]
+# No dependencies: it works with whatever version of the mcp package your server uses.
+dependencies = []
+
+[project.urls]
+Homepage = "https://spotdowntime.com"
+Source = "https://github.com/qikdrive/spotdowntime-mcp"
+Issues = "https://github.com/qikdrive/spotdowntime-mcp/issues"
+
+[project.optional-dependencies]
+test = ["mcp>=1.0"]
+
+[tool.setuptools]
+packages = ["spotdowntime_mcp"]
