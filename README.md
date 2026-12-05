@@ -5,7 +5,7 @@ See how your MCP server's tools behave for real users: calls, error rate and lat
 | Package | For | Install |
 |---|---|---|
 | [`@spotdowntime/mcp`](mcp-js) | TypeScript and JavaScript, [`@modelcontextprotocol/sdk`](https://github.com/modelcontextprotocol/typescript-sdk) | `npm install @spotdowntime/mcp` |
-| [`spotdowntime-mcp`](mcp-python) | Python, [`mcp`](https://github.com/modelcontextprotocol/python-sdk) (including FastMCP) | `pip install spotdowntime-mcp` |
+| [`spotdowntime-mcp`](mcp-python) | Python, [`mcp`](https://github.com/modelcontextprotocol/python-sdk) 1.x and 2.x | `pip install spotdowntime-mcp` |
 
 ```ts
 import { instrument } from "@spotdowntime/mcp";

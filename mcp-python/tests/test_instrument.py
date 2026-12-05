@@ -56,6 +56,7 @@ class Capture:
         self.batches = []
 
     def __call__(self, url, headers, body):
+        assert headers["User-Agent"].startswith("spotdowntime-mcp/"), headers  # never Python-urllib's default
         self.batches.append((url, headers["Authorization"], json.loads(body)["calls"]))
         return self.status
 
@@ -117,6 +118,38 @@ class InstrumentTest(unittest.TestCase):
         rep.stop()
         self.assertEqual(errors, ["HTTP 401: check the ingest key"])
 
+    def test_mcp2_middleware(self):
+        # mcp 2.x: MCPServer keeps the low-level Server in _lowlevel_server, which has a middleware list.
+        low = SimpleNamespace(middleware=["otel"])
+        server = SimpleNamespace(_lowlevel_server=low)
+        sent = Capture()
+        rep = instrument(server, key="mcpk_test", _send=sent)
+        instrument(server, key="mcpk_test", _send=sent).stop()  # added once, not twice
+        self.assertEqual(len(low.middleware), 2)
+        mw = low.middleware[1]
+
+        async def run():
+            async def handler_ok(ctx):
+                return {"content": [], "isError": False}
+
+            async def handler_err(ctx):
+                return SimpleNamespace(is_error=True)
+
+            async def handler_raises(ctx):
+                raise RuntimeError("bug")
+
+            ctx = lambda method, name=None: SimpleNamespace(method=method, params={"name": name} if name else {})
+            await mw(ctx("tools/list"), handler_ok)  # not a tool call: not recorded
+            await mw(ctx("tools/call", "echo"), handler_ok)
+            await mw(ctx("tools/call", "fails"), handler_err)
+            with self.assertRaises(RuntimeError):
+                await mw(ctx("tools/call", "crashes"), handler_raises)
+
+        asyncio.run(run())
+        rep.stop()
+        calls = [c for b in sent.batches for c in b[2]]
+        self.assertEqual([(c["tool"], c["ok"]) for c in calls], [("echo", True), ("fails", False), ("crashes", False)])
+
     def test_needs_a_key_and_a_server(self):
         import os
 
@@ -132,37 +165,61 @@ class InstrumentTest(unittest.TestCase):
 
 
 try:
-    from mcp.server.fastmcp import FastMCP
-    from mcp import types as mcp_types
-except ImportError:  # the real SDK isn't installed
-    FastMCP = None
+    import mcp  # noqa: F401  (the real SDK, 1.x or 2.x)
+
+    HAVE_MCP = True
+except ImportError:
+    HAVE_MCP = False
 
 
-@unittest.skipIf(FastMCP is None, "the mcp package isn't installed")
+@unittest.skipIf(not HAVE_MCP, "the mcp package isn't installed")
 class RealSDKTest(unittest.TestCase):
-    def test_fastmcp_tool_calls(self):
-        mcp = FastMCP("test")
+    """Real tool calls through whichever mcp version is installed."""
 
-        @mcp.tool()
+    def test_tool_calls(self):
+        sent = Capture()
+        try:
+            from mcp.server.mcpserver import MCPServer  # mcp 2.x
+            from mcp.client import Client
+        except ImportError:
+            MCPServer = None
+
         def echo(text: str) -> str:
             return text
 
-        @mcp.tool()
         def fails() -> str:
             raise ValueError("nope")
 
-        sent = Capture()
-        rep = instrument(mcp, key="mcpk_test", _send=sent)
-        handler = mcp._mcp_server.request_handlers[mcp_types.CallToolRequest]
+        if MCPServer is not None:
+            server = MCPServer("test")
+            server.tool()(echo)
+            server.tool()(fails)
+            rep = instrument(server, key="mcpk_test", _send=sent)
 
-        async def run():
-            for name, args in (("echo", {"text": "hi"}), ("fails", {})):
-                req = mcp_types.CallToolRequest(method="tools/call", params=mcp_types.CallToolRequestParams(name=name, arguments=args))
-                await handler(req)
+            async def run():
+                async with Client(server) as client:
+                    await client.call_tool("echo", {"text": "hi"})
+                    await client.call_tool("fails", {})
+
+        else:  # mcp 1.x
+            from mcp import types as mcp_types
+            from mcp.server.fastmcp import FastMCP
+
+            server = FastMCP("test")
+            server.tool()(echo)
+            server.tool()(fails)
+            rep = instrument(server, key="mcpk_test", _send=sent)
+            handler = server._mcp_server.request_handlers[mcp_types.CallToolRequest]
+
+            async def run():
+                for name, args in (("echo", {"text": "hi"}), ("fails", {})):
+                    req = mcp_types.CallToolRequest(method="tools/call", params=mcp_types.CallToolRequestParams(name=name, arguments=args))
+                    await handler(req)
 
         asyncio.run(run())
         rep.stop()
-        self.assertEqual([(c["tool"], c["ok"]) for c in sent.batches[0][2]], [("echo", True), ("fails", False)])
+        calls = [c for b in sent.batches for c in b[2]]
+        self.assertEqual([(c["tool"], c["ok"]) for c in calls], [("echo", True), ("fails", False)])
 
 
 if __name__ == "__main__":

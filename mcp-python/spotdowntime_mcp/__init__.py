@@ -4,11 +4,14 @@ It times every tools/call and sends batches of {tool, ms, ok} to Spot
 Downtime, where they show on the MCP monitor's page with per-tool error rates
 and latency, and can alert::
 
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer   # mcp 2.x (FastMCP in 1.x)
     from spotdowntime_mcp import instrument
 
-    mcp = FastMCP("docs")
+    mcp = MCPServer("docs")
     instrument(mcp)  # reads SPOTDOWNTIME_MCP_KEY
+
+On mcp 2.x it's added to the server's own middleware list; on 1.x it wraps
+the tools/call handler.
 
 Only the tool's name, how long it took and whether it worked are sent: never
 arguments, results, error messages or anything about the caller. Reporting
@@ -28,7 +31,7 @@ import warnings
 from typing import Any, Callable, Optional
 
 __all__ = ["instrument", "Reporter"]
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 DEFAULT_ENDPOINT = "https://spotdowntime.com/api/v1/mcp/calls"
 _MAX_QUEUE = 10_000
@@ -84,7 +87,12 @@ class Reporter:
                 if not batch:
                     return
                 body = json.dumps({"calls": batch}).encode()
-                headers = {"Authorization": "Bearer " + self._key, "Content-Type": "application/json"}
+                headers = {
+                    "Authorization": "Bearer " + self._key,
+                    "Content-Type": "application/json",
+                    # Firewalls in front of the API (Cloudflare's included) block Python-urllib's default.
+                    "User-Agent": f"spotdowntime-mcp/{__version__} (python; +https://spotdowntime.com)",
+                }
                 try:
                     status = self._send(self._endpoint, headers, body)
                     if status >= 300:
@@ -129,6 +137,42 @@ def _is_call_tool(key: Any) -> bool:
     return getattr(key, "__name__", "") == "CallToolRequest"
 
 
+def _failed(result: Any) -> bool:
+    """Whether a tools/call result reports the tool's own failure (isError).
+
+    mcp 1.x wraps it in ServerResult(root=CallToolResult) with isError; 2.x
+    returns a CallToolResult (is_error) or a plain dict."""
+    result = getattr(result, "root", result)
+    if isinstance(result, dict):
+        return bool(result.get("isError") or result.get("is_error"))
+    return bool(getattr(result, "is_error", False) or getattr(result, "isError", False))
+
+
+class _Middleware:
+    """mcp 2.x server middleware: (ctx, call_next), around every request."""
+
+    def __init__(self, reporter: Reporter) -> None:
+        self.reporter = reporter
+
+    async def __call__(self, ctx: Any, call_next: Callable) -> Any:
+        if getattr(ctx, "method", None) != "tools/call":
+            return await call_next(ctx)
+        params = getattr(ctx, "params", None) or {}
+        name = params.get("name") if isinstance(params, dict) else None
+        started = time.perf_counter()
+        ok = True
+        try:
+            result = await call_next(ctx)
+            if _failed(result):
+                ok = False
+            return result
+        except BaseException:
+            ok = False
+            raise
+        finally:
+            self.reporter.record(name, (time.perf_counter() - started) * 1000, ok)
+
+
 def _wrap(handler: Callable, reporter: Reporter) -> Callable:
     if getattr(handler, _WRAPPED, False):
         return handler
@@ -138,8 +182,7 @@ def _wrap(handler: Callable, reporter: Reporter) -> Callable:
         ok = True
         try:
             result = await handler(req)
-            # The SDK wraps results in ServerResult(root=CallToolResult); a tool's own failure sets isError.
-            if getattr(getattr(result, "root", result), "isError", False):
+            if _failed(result):  # the tool reported its own failure
                 ok = False
             return result
         except BaseException:
@@ -175,7 +218,7 @@ def instrument(
     on_error: Optional[Callable[[Exception], None]] = None,
     _send: Optional[Callable[[str, dict, bytes], int]] = None,
 ) -> Reporter:
-    """Starts reporting every tools/call of a FastMCP or low-level Server.
+    """Starts reporting every tools/call of an MCPServer (FastMCP in mcp 1.x) or low-level Server.
 
     key is the MCP monitor's ingest key (mcpk_...), from its page; it defaults
     to the SPOTDOWNTIME_MCP_KEY environment variable. Call it once, before or
@@ -184,11 +227,19 @@ def instrument(
     key = key or os.environ.get("SPOTDOWNTIME_MCP_KEY")
     if not key:
         raise ValueError("spotdowntime_mcp: pass key= or set SPOTDOWNTIME_MCP_KEY (copy it from the MCP monitor's page)")
-    low = getattr(server, "_mcp_server", server)  # FastMCP keeps the low-level Server here
+    # The low-level Server: MCPServer keeps it in _lowlevel_server (mcp 2.x), FastMCP in _mcp_server (1.x).
+    low = getattr(server, "_lowlevel_server", None) or getattr(server, "_mcp_server", None) or server
+    middleware = getattr(low, "middleware", None)
     handlers = getattr(low, "request_handlers", None)
-    if not isinstance(handlers, dict):
+    if not isinstance(middleware, list) and not isinstance(handlers, dict):
         raise TypeError("spotdowntime_mcp: this doesn't look like an MCP server from the mcp package")
     reporter = Reporter(key, endpoint, flush_interval, max_batch, _send, on_error)
+
+    if isinstance(middleware, list):
+        # mcp 2.x: the supported hook. Once per server, so instrumenting twice doesn't double count.
+        if not any(isinstance(m, _Middleware) for m in middleware):
+            middleware.append(_Middleware(reporter))
+        return reporter
     wrapped = _Handlers(handlers, reporter)
     for k in list(wrapped):
         if _is_call_tool(k):

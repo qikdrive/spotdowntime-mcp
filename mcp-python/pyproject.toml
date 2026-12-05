@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spotdowntime-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Report your MCP server's tool calls to Spot Downtime: per-tool error rates, latency and alerts."
 readme = "README.md"
 requires-python = ">=3.10"
