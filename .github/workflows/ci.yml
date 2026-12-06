@@ -1,4 +1,4 @@
-# Tests both packages against the real MCP SDKs, on every supported version.
+# Tests every package against the real MCP SDKs, on every supported version.
 name: CI
 
 on:
@@ -46,3 +46,21 @@ jobs:
       - run: python -m unittest discover -s tests -v
         env:
           PYTHONPATH: .
+
+  go:
+    name: Go ${{ matrix.go }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go: ["1.25", "1.26", "1.27"]
+    defaults:
+      run:
+        working-directory: mcp-go
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...

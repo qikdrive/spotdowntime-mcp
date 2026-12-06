@@ -30,8 +30,10 @@ The second push is refused if someone changed the public repo since the fetch, s
 1. Bump the version:
    - TypeScript: `version` in `mcp-js/package.json`
    - Python: `version` in `mcp-python/pyproject.toml` and `__version__` in `mcp-python/spotdowntime_mcp/__init__.py`
+   - Go: nothing to bump; the version is the tag
 2. Merge, then sync to the public repo.
 3. Tag the public repo: `js-v0.2.0` or `py-v0.2.0`, and push the tag. The publish workflow checks the tag matches the version, runs the tests, and publishes.
+   - **Go** has no registry or workflow: the tag is the release. Tag `mcp-go/v0.1.0` (Go requires the folder name as the prefix for a module in a subfolder) and push it; `go get github.com/qikdrive/spotdowntime-mcp/mcp-go@latest` picks it up, and pkg.go.dev lists it after the first fetch. Run `go test -race ./...` in `mcp-go` first.
 4. **npm only: approve the staged release.** The trusted publisher may only stage, so nothing reaches npm until a maintainer approves it with 2FA: on npmjs.com (the package's staged versions), or with `npm stage list @spotdowntime/mcp` then `npm stage approve <stage-id>`. PyPI releases go live straight from the workflow.
 
 A version can't be reused on npm or PyPI, even after it's deleted.
