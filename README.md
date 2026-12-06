@@ -7,6 +7,7 @@ See how your MCP server's tools behave for real users: calls, error rate and lat
 | [`@spotdowntime/mcp`](mcp-js) | TypeScript and JavaScript, [`@modelcontextprotocol/sdk`](https://github.com/modelcontextprotocol/typescript-sdk) | `npm install @spotdowntime/mcp` |
 | [`spotdowntime-mcp`](mcp-python) | Python, [`mcp`](https://github.com/modelcontextprotocol/python-sdk) 1.x and 2.x | `pip install spotdowntime-mcp` |
 | [`mcp-go`](mcp-go) | Go, [`go-sdk`](https://github.com/modelcontextprotocol/go-sdk) 1.x | `go get github.com/qikdrive/spotdowntime-mcp/mcp-go` |
+| [`SpotDowntime.Mcp`](mcp-dotnet) | C# / .NET 8+, [`ModelContextProtocol`](https://github.com/modelcontextprotocol/csharp-sdk) 2.x | `dotnet add package SpotDowntime.Mcp` |
 
 ```ts
 import { instrument } from "@spotdowntime/mcp";
@@ -21,6 +22,10 @@ instrument(mcp)  # reads SPOTDOWNTIME_MCP_KEY
 ```go
 import spotdowntime "github.com/qikdrive/spotdowntime-mcp/mcp-go"
 reporter, err := spotdowntime.Instrument(server, nil) // reads SPOTDOWNTIME_MCP_KEY
+```
+
+```csharp
+builder.Services.AddMcpServer().WithHttpTransport().WithSpotDowntime(); // reads SPOTDOWNTIME_MCP_KEY
 ```
 
 Servers in other languages can send calls to the same API directly: see **Tool calls → Set up → Any language** on the monitor's page.
@@ -39,6 +44,7 @@ The middleware can't break your server: reporting never throws into it, never de
 cd mcp-js && npm install && npm test        # runs real tool calls through the official SDK
 cd mcp-python && pip install mcp && PYTHONPATH=. python -m unittest discover -s tests
 cd mcp-go && go test -race ./...             # runs real tool calls through the official SDK
+cd mcp-dotnet && dotnet test SpotDowntime.Mcp.Tests   # likewise, on .NET 8 and 10
 ```
 
 Issues and pull requests are welcome. To report a security problem, email support@spotdowntime.com rather than opening an issue.

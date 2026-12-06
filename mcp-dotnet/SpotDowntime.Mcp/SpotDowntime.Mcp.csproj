@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <PackageId>SpotDowntime.Mcp</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Spot Downtime</Authors>
+    <Description>See how your MCP server's tools behave for real users: calls, error rate and latency per tool, with an alert when a tool starts failing. One line for servers built on the official C# MCP SDK. Sends only each call's tool name, time and success.</Description>
+    <PackageTags>mcp;model-context-protocol;monitoring;observability;uptime</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://spotdowntime.com/features/mcp-server-monitoring</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/qikdrive/spotdowntime-mcp</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="[2.4.1,3.0.0)" />
+  </ItemGroup>
+
+</Project>

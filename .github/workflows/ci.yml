@@ -64,3 +64,20 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+
+  dotnet:
+    name: .NET 8 and 10
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp-dotnet
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      # The tests run real tool calls through the official SDK on both runtimes.
+      - run: dotnet test SpotDowntime.Mcp.Tests
+      - run: dotnet pack SpotDowntime.Mcp -c Release -o out

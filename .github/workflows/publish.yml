@@ -2,13 +2,15 @@
 #   js-v0.1.0  -> @spotdowntime/mcp 0.1.0 staged on npm, live once a
 #                 maintainer approves it with 2FA (npm stage approve)
 #   py-v0.1.0  -> spotdowntime-mcp 0.1.0 on PyPI
-# Both use trusted publishing (OpenID Connect), so no tokens are stored here.
-# See RELEASING.md for the one-time setup on npm and PyPI.
+#   dotnet-v0.1.0 -> SpotDowntime.Mcp 0.1.0 on NuGet
+# All use trusted publishing (OpenID Connect), so no tokens are stored here.
+# See RELEASING.md for the one-time setup on npm, PyPI and NuGet.
+# (Go has no registry: the mcp-go/vX.Y.Z tag is the release.)
 name: Publish
 
 on:
   push:
-    tags: ["js-v*", "py-v*"]
+    tags: ["js-v*", "py-v*", "dotnet-v*"]
 
 permissions:
   contents: read
@@ -71,3 +73,34 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: mcp-python/dist
+
+  nuget:
+    if: startsWith(github.ref_name, 'dotnet-v')
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    defaults:
+      run:
+        working-directory: mcp-dotnet
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Tag matches the project version
+        run: |
+          want="${GITHUB_REF_NAME#dotnet-v}"
+          have="$(grep -oP '(?<=<Version>)[^<]+' SpotDowntime.Mcp/SpotDowntime.Mcp.csproj)"
+          [ "$want" = "$have" ] || { echo "Tag says $want, the csproj says $have"; exit 1; }
+      - run: dotnet test SpotDowntime.Mcp.Tests
+      - run: dotnet pack SpotDowntime.Mcp -c Release -o out
+      # A short-lived key for this run, from the trusted publishing policy on nuget.org.
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - run: dotnet nuget push "out/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
