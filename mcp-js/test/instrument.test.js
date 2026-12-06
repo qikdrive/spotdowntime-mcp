@@ -108,6 +108,25 @@ test("a failing endpoint never breaks the server", async () => {
   assert.deepEqual(errors, ["HTTP 401: check the ingest key"]);
 });
 
+test("a hanging endpoint stays bounded: one request at a time, a timeout, and cheap calls", async () => {
+  let requests = 0;
+  let signal;
+  const hang = (url, init) => {
+    requests++;
+    signal = init.signal;
+    return new Promise(() => {}); // never answers
+  };
+  const handlers = new Map([["tools/call", async () => ({ content: [] })]]);
+  instrument({ _requestHandlers: handlers }, { key: "mcpk_test", fetch: hang, maxBatch: 500, flushIntervalMs: 3_600_000 });
+  const call = handlers.get("tools/call");
+  const started = performance.now();
+  for (let i = 0; i < 50_000; i++) await call({ params: { name: "echo" } }, {});
+  const took = performance.now() - started;
+  assert.equal(requests, 1); // the rest wait behind it, bounded, instead of piling up
+  assert.ok(signal instanceof AbortSignal, "requests carry a timeout");
+  assert.ok(took < 2000, `50,000 calls took ${Math.round(took)} ms with a full queue`);
+});
+
 test("needs a key and an MCP server", () => {
   const saved = process.env.SPOTDOWNTIME_MCP_KEY;
   delete process.env.SPOTDOWNTIME_MCP_KEY;

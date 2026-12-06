@@ -39,7 +39,7 @@ const DefaultEndpoint = "https://spotdowntime.com/api/v1/mcp/calls"
 const (
 	maxQueue        = 10_000 // calls kept while Spot Downtime can't be reached; the newest win
 	apiMaxBatch     = 1000   // the most the API takes in one batch
-	defaultMaxBatch = 500
+	defaultMaxBatch = 1000
 	defaultInterval = 10 * time.Second
 )
 
@@ -52,7 +52,7 @@ type Options struct {
 	Endpoint string
 	// FlushInterval is how often batches are sent. Default: 10 seconds.
 	FlushInterval time.Duration
-	// MaxBatch is the most calls per batch, at most 1000. Default: 500.
+	// MaxBatch is the most calls per batch, at most 1000. Default: 1000.
 	MaxBatch int
 	// HTTPClient sends the batches. Default: a client with a 10-second timeout.
 	HTTPClient *http.Client
@@ -187,7 +187,9 @@ func (r *Reporter) record(tool string, took time.Duration, ok bool) {
 	}
 	r.queue = append(r.queue, call{Tool: tool, Ms: ms, OK: ok})
 	if len(r.queue) > maxQueue {
-		r.queue = append(r.queue[:0:0], r.queue[len(r.queue)-maxQueue:]...)
+		// Drop the oldest tenth at once, so a full queue costs one copy per
+		// thousand calls rather than one per call.
+		r.queue = append(r.queue[:0:0], r.queue[len(r.queue)-maxQueue*9/10:]...)
 	}
 	full := len(r.queue) >= r.maxBatch
 	r.mu.Unlock()

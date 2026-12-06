@@ -31,7 +31,7 @@ import warnings
 from typing import Any, Callable, Optional
 
 __all__ = ["instrument", "Reporter"]
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 DEFAULT_ENDPOINT = "https://spotdowntime.com/api/v1/mcp/calls"
 _MAX_QUEUE = 10_000
@@ -46,7 +46,7 @@ class Reporter:
         key: str,
         endpoint: str = DEFAULT_ENDPOINT,
         flush_interval: float = 10.0,
-        max_batch: int = 500,
+        max_batch: int = 1000,
         send: Optional[Callable[[str, dict, bytes], int]] = None,
         on_error: Optional[Callable[[Exception], None]] = None,
     ) -> None:
@@ -71,8 +71,10 @@ class Reporter:
         name = tool if isinstance(tool, str) and tool else "(unknown)"
         with self._lock:
             self._queue.append({"tool": name, "ms": round(ms, 1), "ok": bool(ok)})
-            if len(self._queue) > _MAX_QUEUE:  # the API is unreachable: keep the newest
-                del self._queue[: len(self._queue) - _MAX_QUEUE]
+            if len(self._queue) > _MAX_QUEUE:
+                # The API is unreachable: keep the newest. Drop the oldest tenth at once,
+                # so a full queue costs one move per thousand calls rather than one per call.
+                del self._queue[: len(self._queue) - _MAX_QUEUE * 9 // 10]
             full = len(self._queue) >= self._max_batch
         if full:
             self._wake.set()
@@ -214,7 +216,7 @@ def instrument(
     key: Optional[str] = None,
     endpoint: str = DEFAULT_ENDPOINT,
     flush_interval: float = 10.0,
-    max_batch: int = 500,
+    max_batch: int = 1000,
     on_error: Optional[Callable[[Exception], None]] = None,
     _send: Optional[Callable[[str, dict, bytes], int]] = None,
 ) -> Reporter:

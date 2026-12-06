@@ -1,6 +1,6 @@
 {
   "name": "@spotdowntime/mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Report your MCP server's tool calls to Spot Downtime: per-tool error rates, latency and alerts.",
   "type": "module",
   "main": "./index.js",

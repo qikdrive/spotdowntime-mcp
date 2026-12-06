@@ -5,7 +5,7 @@ export interface InstrumentOptions {
   endpoint?: string;
   /** How often to send what's been recorded, in milliseconds. Defaults to 10 seconds. */
   flushIntervalMs?: number;
-  /** Send early once this many calls are waiting (at most 1000). Defaults to 500. */
+  /** Send early once this many calls are waiting (at most 1000). Defaults to 1000. */
   maxBatch?: number;
   /** A fetch to send with, for tests or proxies. Defaults to the global fetch. */
   fetch?: typeof fetch;

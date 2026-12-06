@@ -10,6 +10,8 @@
 const DEFAULT_ENDPOINT = "https://spotdowntime.com/api/v1/mcp/calls";
 const WRAPPED = Symbol.for("spotdowntime.mcp.wrapped");
 const MAX_QUEUE = 10_000;
+const MAX_PENDING = 4; // batches waiting to be sent; the rest wait in the capped queue
+const SEND_TIMEOUT_MS = 10_000;
 
 /**
  * Starts reporting tool calls for an McpServer, or a low-level Server.
@@ -60,26 +62,33 @@ export function instrument(server, options = {}) {
 function createReporter(key, options) {
   const endpoint = options.endpoint ?? DEFAULT_ENDPOINT;
   const interval = options.flushIntervalMs ?? 10_000;
-  const maxBatch = Math.min(options.maxBatch ?? 500, 1000); // the API takes up to 1000
+  const maxBatch = Math.min(options.maxBatch ?? 1000, 1000); // the API takes up to 1000
   const send = options.fetch ?? globalThis.fetch;
   const onError = options.onError ?? ((err) => warnOnce(`@spotdowntime/mcp: couldn't send tool calls: ${err.message ?? err}`));
   let queue = [];
   let inflight = Promise.resolve();
+  let pending = 0;
   let stopped = false;
 
   const flush = () => {
-    if (queue.length === 0) return inflight;
+    // A slow or hanging endpoint mustn't pile up batches in memory: past
+    // MAX_PENDING, calls stay in the queue, which is capped.
+    if (queue.length === 0 || pending >= MAX_PENDING) return inflight;
     const batch = queue.splice(0, maxBatch);
+    pending++;
     inflight = inflight.then(async () => {
       try {
         const res = await send(endpoint, {
           method: "POST",
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify({ calls: batch }),
+          signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 401 ? ": check the ingest key" : ""}`);
       } catch (err) {
         onError(err); // the batch is dropped: they're statistics
+      } finally {
+        pending--;
       }
     });
     return queue.length > 0 ? flush() : inflight;
@@ -94,7 +103,9 @@ function createReporter(key, options) {
     record(tool, ms, ok) {
       if (stopped) return;
       queue.push({ tool: typeof tool === "string" && tool ? tool : "(unknown)", ms: Math.round(ms * 10) / 10, ok });
-      if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE); // the API is unreachable: keep the newest
+      // The API is unreachable: keep the newest. Drop the oldest tenth at once,
+      // so a full queue costs one copy per thousand calls rather than one per call.
+      if (queue.length > MAX_QUEUE) queue = queue.slice(-Math.floor(MAX_QUEUE * 0.9));
       if (queue.length >= maxBatch) void flush();
     },
     public: {
@@ -103,7 +114,8 @@ function createReporter(key, options) {
         stopped = true;
         clearInterval(timer);
         globalThis.process?.off?.("beforeExit", onExit);
-        await flush();
+        while (queue.length > 0) await flush();
+        await inflight;
       },
     },
   };
